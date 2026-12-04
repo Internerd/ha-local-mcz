@@ -37,6 +37,12 @@ HALF_DEGREE_FIRMWARE = (1, 9, 0)
 
 PARALLEL_UPDATES = 1
 
+# Home Assistant 2026.11 renamed the temperature API of ClimateEntity to
+# native_* and deprecates the old names (removed in 2027.11). Older versions
+# only know the old names, so they are provided as aliases there.
+# Drop this switch once hacs.json requires 2026.11 or newer.
+NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_temperature_unit")
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -52,7 +58,7 @@ class MczClimate(MczEntity, ClimateEntity):
 
     _attr_name = None
     _attr_translation_key = "stove"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
@@ -81,14 +87,19 @@ class MczClimate(MczEntity, ClimateEntity):
         return 1.0
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the room temperature."""
         return self.coordinator.data.info.temperature(INFO_ROOM_TEMP)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the room setpoint."""
         return self.coordinator.data.info.temperature(INFO_ROOM_TARGET)
+
+    if not NATIVE_TEMPERATURE_API:  # Home Assistant < 2026.11
+        _attr_temperature_unit = _attr_native_temperature_unit
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
 
     @property
     def hvac_mode(self) -> HVACMode | None:
